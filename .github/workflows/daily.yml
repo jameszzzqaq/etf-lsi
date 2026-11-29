@@ -1,18 +1,15 @@
 name: ETF + LSI daily report
 
 on:
-  # 修改本工作流并提交时立即触发一次（用于验证自动触发生效并激活定时任务）
+  # 修改本工作流并提交时立即触发一次（用于验证自动触发生效）
   push:
     branches: [ main ]
     paths:
       - ".github/workflows/daily.yml"
-  schedule:
-    # 北京时间 21:17（UTC 13:17），周一至周五，每日执行一次
-    # 【为什么不是 19:00】纽约联储每天美东 08:00 才公布当日 SOFR / EFFR / IORB，
-    #   换算成北京时间 = 夏令时 20:00 / 冬令时 21:00。19:00 跑只能拿到前一天的旧利率。
-    #   21:17 在两种时制下都晚于美东 08:00，同时也晚于沪深交易所晚间披露的 ETF 份额。
-    #   只跑一次，避免一天两封邮件；想当天补跑可用 workflow_dispatch。
-    - cron: "17 13 * * 1-5"
+  # 定时触发已迁移至 invest-hub Cloudflare Worker Cron（UTC 13:17 / 北京 21:17 周一至周五准点调用 workflow_dispatch），
+  # 避免 GitHub Actions schedule 队列延迟或漏跑（21:17 晚于美东 08:00 纽约联储利率公布及沪深交易所晚间 ETF 份额披露）。
+  # schedule:
+  #   - cron: "17 13 * * 1-5"
   workflow_dispatch: {}
 
 # 同仓 main 提交份额缓存 + 推送 gh-pages 都用内置 GITHUB_TOKEN（无需 GH_PAT）
