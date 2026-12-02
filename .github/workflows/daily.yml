@@ -20,6 +20,7 @@ jobs:
   report:
     runs-on: ubuntu-latest
     env:
+      TZ: Asia/Shanghai
       A_STOCK_API_KEY: ${{ secrets.A_STOCK_API_KEY }}
     # 45 -> 原为 55。份额回填已从 akshare 换成自建 a-stock-api Worker（Cloudflare 出口 +
     # KV 缓存），250 天回填从「分钟级 + 高失败率」降到「秒级」；依赖安装也从 akshare

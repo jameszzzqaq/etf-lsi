@@ -21,6 +21,7 @@
   附：近 5 日 ETF 份额明细表（三大主力赛道，`#shareBlocks`，不占编号）
 """
 import json, os, sys, datetime
+BJT = datetime.timezone(datetime.timedelta(hours=8))
 
 import common
 from config import ORDER
@@ -122,7 +123,7 @@ def main():
         }
     DATA = {'tracks': tracks, 'order': [k for k in ORDER if k in tracks],
             'asof': summary.get('asof', ''),
-            'generated_at': datetime.datetime.now().strftime('%Y-%m-%d %H:%M')}
+            'generated_at': datetime.datetime.now(BJT).strftime('%Y-%m-%d %H:%M')}
     R = load('ratios.json')
     if R and R.get('items'):
         DATA['ratios'] = R

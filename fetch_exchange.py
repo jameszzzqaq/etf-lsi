@@ -47,6 +47,7 @@ def _worker_headers(extra=None):
     return h
 
 import io, json, os, random, sys, threading, time, datetime
+BJT = datetime.timezone(datetime.timedelta(hours=8))
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 if BASE not in sys.path:
@@ -595,7 +596,7 @@ def main():
               % (len(drop), len(cache['shares']), min(cache['shares']), max(cache['shares'])))
 
     cache['meta'] = {
-        'updated': datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+        'updated': datetime.datetime.now(BJT).strftime('%Y-%m-%d %H:%M:%S'),
         'window_days': WINDOW_DAYS,
         'tail': TAIL,
         'sse_fail': sse_fail,
