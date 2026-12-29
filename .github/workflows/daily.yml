@@ -131,6 +131,7 @@ jobs:
             signals.json
             llms.txt
             data.json
+            latest.json
           if-no-files-found: ignore
           retention-days: 14
 
@@ -154,6 +155,7 @@ jobs:
           # 生成器降级时不会写空文件，此处缺文件只告警、看板照常发布（不新增失败点）。
           if [ -f llms.txt ]; then cp llms.txt public/; else echo "::warning::llms.txt 未生成（AI 文档降级），看板照常发布"; fi
           if [ -f data.json ]; then cp data.json public/; else echo "::warning::data.json 未生成（AI 文档降级），看板照常发布"; fi
+          if [ -f latest.json ]; then cp latest.json public/; else echo "::warning::latest.json 未生成（AI 文档降级），看板照常发布"; fi
           touch public/.nojekyll
           cd public
           git init -q

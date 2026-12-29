@@ -5,6 +5,7 @@
 产出（默认写到本脚本所在目录，可用 --out 指定）：
   llms.txt   —— 全站数据的人话快照，AI 抓取入口（llms.txt 约定名）
   data.json  —— const D 原样导出，机器可读全量数据
+  latest.json —— 各模块最新数据与市场宽度近 5 日趋势
 
 设计边界（改之前先读 README 附录「AI 可读文档」）：
   - 单一真相源 = 看板 HTML 里的 const D。不重新取数、不联网、不新增依赖、
@@ -16,7 +17,7 @@
   - 新增/改名字段时同步改本文件的 META_CN 与各段生成器；缺字段一律显示「—」，不抛异常。
 
 用法：
-  python make_llm_summary.py                    # 生成 llms.txt / data.json
+  python make_llm_summary.py                    # 生成 llms.txt / data.json / latest.json
   python make_llm_summary.py --check            # 只打印 llms.txt，不写文件
   python make_llm_summary.py --out /tmp/xxx     # 写到指定目录
   python make_llm_summary.py --src /path/x.html # 指定源 HTML（本地验证用）
@@ -288,6 +289,124 @@ def load_data(src):
     if not isinstance(d, dict) or 'tracks' not in d:
         raise ValueError('const D 结构异常（缺 tracks）')
     return d
+
+
+def select_fields(row, *keys):
+    return {key: row.get(key) for key in keys}
+
+
+def latest_track(track):
+    summary = (track or {}).get('summary')
+    if not summary:
+        return None
+    result = select_fields(summary, 'name', 'index_code', 'date', 'shares_asof', 'stale_tail',
+                           'idx_close', 'idx_ret20', 'hold_pct', 'hold_ret20', 'hold_rank5y',
+                           'net1', 'net5', 'status', 'level', 'reason', 'spread')
+    idx = track.get('idx') or []
+    prev = idx[-2] if len(idx) >= 2 else None
+    close = summary.get('idx_close')
+    result['idx_chg_pct'] = round((close / prev - 1) * 100, 4) if prev and close is not None else None
+    rows = summary.get('share_rows') or []
+    result['total_shares_yi'] = yi(rows[-1].get('total_shares')) if rows else None
+    result['etf_mv_yi'] = yi(summary.get('etf_mv'))
+
+    # 看板 shares 已换算为亿份，按相同 ETF 集合比较两个交易日。
+    series = track.get('shares') or {}
+    result['net20'] = None
+    if series and all(v and len(v) >= 21 and v[-21] is not None and v[-1] is not None
+                      for v in series.values()):
+        result['net20'] = round(sum(v[-1] - v[-21] for v in series.values()), 3)
+    result['units'] = {'net1': '亿份', 'net5': '亿份', 'net20': '亿份',
+                       'total_shares_yi': '亿份', 'etf_mv_yi': '亿元'}
+    return result
+
+
+def latest_ratios(ratios):
+    items = (ratios or {}).get('items')
+    if not items:
+        return None
+    return {
+        'asof': ratios.get('asof'),
+        'period': ratios.get('period'),
+        'items': {
+            key: select_fields(row, 'title', 'formula', 'asof', 'cur', 'pct', 'pct_pub',
+                               'pct_m', 'pct_q', 'pct_y', 'level', 'word', 'label', 'start', 'n')
+            if row else None
+            for key, row in items.items()
+        },
+    }
+
+
+def latest_lsi(lsi):
+    if not lsi:
+        return None
+    crisis = (lsi.get('hist') or {}).get('crisis_signal') or []
+    core = lsi.get('core') or {}
+    alerts = lsi.get('alerts') or []
+    counts = {}
+    rows = []
+    for alert in alerts:
+        level = alert.get('level') or ('triggered' if alert.get('alert') else 'normal')
+        counts[level] = counts.get(level, 0) + 1
+        row = select_fields(alert, 'no', 'name', 'alert', 'result', 'threshold')
+        rows.append({**row, 'level': level})
+    return {
+        **select_fields(lsi, 'asof', 'state', 'level', 'alert_count', 'total'),
+        'score': core.get('lsi'),
+        'crisis_signal': bool(crisis[-1]) if crisis and crisis[-1] is not None else None,
+        'core': select_fields(core, *CORE_CN),
+        'units': {'score': 'bp', 'sofr': 'bp', 'effr': 'bp', 'rrp_rate': 'bp', 'iorb': 'bp',
+                  'credit': 'bp (HY OAS)', 'gli': '万亿美元', 'rrp_T': '万亿美元'},
+        'alert_counts': counts,
+        'alerts': rows,
+    }
+
+
+def latest_signals(signals):
+    if not signals:
+        return None
+    breadth = signals.get('breadth')
+    valuation = signals.get('valuation')
+    premium = signals.get('premium')
+    liquidity = signals.get('liquidity')
+    rates = signals.get('rates')
+    macro = signals.get('macro_ratios')
+    return {
+        'updated': signals.get('updated'),
+        'cn_liquidity': select_fields(liquidity, 'unit', 'derived_unit', 'latest', 'derived')
+        if liquidity else None,
+        'market_breadth': {
+            'latest': breadth.get('today'),
+            'trend_5d': (breadth.get('history') or [])[-5:],
+        } if breadth else None,
+        'index_valuation': {
+            'unit': valuation.get('unit'),
+            'data': [select_fields(row, 'code', 'name', 'date', 'valuation_from', 'pe', 'pb',
+                                   'pe_pct', 'pb_pct', 'roe', 'dividend_yield', 'peg', 'level')
+                     for row in valuation.get('data') or []],
+        } if valuation else None,
+        'cn_rates': select_fields(rates, 'unit', 'latest', 'derived') if rates else None,
+        'etf_premium': {
+            'unit': premium.get('unit'),
+            'data': [select_fields(row, 'code', 'name', 'price', 'nav', 'price_date', 'nav_date',
+                                   'premium_pct', 'stale') for row in premium.get('data') or []],
+        } if premium else None,
+        'macro_ratios': select_fields(macro, 'asof', 'gold_close', 'kospi', 'gold_silver',
+                                      'gold_oil', 'copper_gold', 'kospi_gold') if macro else None,
+    }
+
+
+def build_latest(d):
+    tracks = d.get('tracks') or {}
+    return {
+        'updated': d.get('generated_at'),
+        'asof': d.get('asof'),
+        'source_urls': {'dashboard': CF + '/', 'llms': CF + '/llms.txt', 'data': CF + '/data.json'},
+        'tracks': {key: latest_track(tracks.get(key)) for key in ('hs300', 'cyb', 'hldb')},
+        'ratios': latest_ratios(d.get('ratios')),
+        'lsi': latest_lsi(d.get('lsi')),
+        'signals': latest_signals(d.get('signals')),
+    }
 
 
 def build(d):
@@ -842,6 +961,17 @@ def main():
         print('::warning::[make_llm_summary] 写文件失败（%s: %s）；不影响主报告。'
               % (type(e).__name__, e))
         return 0
+
+    try:
+        latest = json.dumps(build_latest(d), ensure_ascii=False, separators=(',', ':'), allow_nan=False)
+        size = len(latest.encode('utf-8'))
+        if size >= 30000:
+            raise ValueError('快照超出大小限制（%d 字节）' % size)
+        with io.open(os.path.join(out, 'latest.json'), 'w', encoding='utf-8') as f:
+            f.write(latest)
+        print('latest.json %8d bytes' % size)
+    except (OSError, TypeError, ValueError) as e:
+        print('::warning::[make_llm_summary] 生成 latest.json 失败（%s）' % e)
 
     print('llms.txt   %8d bytes' % len(md.encode('utf-8')))
     print('data.json  %8d bytes (顶层键: %s)' % (
