@@ -12,7 +12,7 @@ import json, os, time, datetime, math, urllib.request, urllib.error, urllib.pars
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import common
-from config import TRACKS, ORDER
+from config import A_SHARE_CUTOFF, TRACKS, ORDER
 
 CACHE = os.path.join(common.BASE, 'raw_data.json')
 
@@ -164,14 +164,20 @@ def fetch_trade_days_api(start, end, limit):
         raise RuntimeError(f'交易日历回退失败：/api/kline {exc}') from exc
 
 
+def _trade_end(now):
+    # 中证收盘点位发布有延迟，默认查询窗口留出半小时。
+    if (now.hour, now.minute) <= A_SHARE_CUTOFF:
+        return now.date() - datetime.timedelta(days=1)
+    return now.date()
+
+
 def get_trade_days(end=None, days=None, limit=None):
     """A 股交易日历（三大主力赛道共用）"""
     days = CAL_DAYS if days is None else days
     limit = KLINE_LIMIT if limit is None else limit
     if end is None:
         now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8)))
-        # 盘中补跑时，腾讯日线已包含当日实时价，中证官网仅发布已收盘的日线。
-        end = (now.date() - datetime.timedelta(days=int(now.hour < 15))).isoformat()
+        end = _trade_end(now).isoformat()
     start = (datetime.date.fromisoformat(end) - datetime.timedelta(days=days)).isoformat()
     out = common.run(['kline', 'sh000300', '--start', start, '--end', end, '--limit', str(limit)])
     rows = common.parse_kline(out)

@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-29 14:35",
+ "updated": "2026-12-29 15:40",
  "rows": [
   {
    "date": "2026-11-04",
@@ -254,6 +254,18 @@
    "is_today": true
   },
   {
+   "date": "2026-12-04",
+   "up": 439,
+   "down": 4926,
+   "flat": 20,
+   "total": 5385,
+   "up_pct": 8.2,
+   "limit_up": 37,
+   "limit_down": 57,
+   "max_streak": 3,
+   "is_today": false
+  },
+  {
    "date": "2026-12-07",
    "up": 1505,
    "down": 3753,
@@ -264,6 +276,18 @@
    "limit_down": 42,
    "max_streak": 4,
    "is_today": true
+  },
+  {
+   "date": "2026-12-08",
+   "up": 5074,
+   "down": 285,
+   "flat": 27,
+   "total": 5386,
+   "up_pct": 94.2,
+   "limit_up": 108,
+   "limit_down": 4,
+   "max_streak": 4,
+   "is_today": false
   },
   {
    "date": "2026-12-09",
@@ -314,6 +338,18 @@
    "is_today": true
   },
   {
+   "date": "2026-12-16",
+   "up": 1452,
+   "down": 3822,
+   "flat": 109,
+   "total": 5383,
+   "up_pct": 27,
+   "limit_up": 32,
+   "limit_down": 25,
+   "max_streak": 3,
+   "is_today": false
+  },
+  {
    "date": "2026-12-17",
    "up": 2690,
    "down": 2469,
@@ -324,6 +360,18 @@
    "limit_down": 8,
    "max_streak": 4,
    "is_today": true
+  },
+  {
+   "date": "2026-12-18",
+   "up": 1536,
+   "down": 3639,
+   "flat": 210,
+   "total": 5385,
+   "up_pct": 28.5,
+   "limit_up": 50,
+   "limit_down": 12,
+   "max_streak": 3,
+   "is_today": false
   },
   {
    "date": "2026-12-21",
@@ -362,14 +410,50 @@
    "is_today": true
   },
   {
-   "date": "2026-12-29",
-   "up": 3069,
-   "down": 2165,
-   "flat": 150,
+   "date": "2026-12-24",
+   "up": 2894,
+   "down": 2259,
+   "flat": 228,
+   "total": 5381,
+   "up_pct": 53.8,
+   "limit_up": 62,
+   "limit_down": 14,
+   "max_streak": 3,
+   "is_today": false
+  },
+  {
+   "date": "2026-12-25",
+   "up": 704,
+   "down": 4631,
+   "flat": 50,
+   "total": 5385,
+   "up_pct": 13.1,
+   "limit_up": 24,
+   "limit_down": 66,
+   "max_streak": 4,
+   "is_today": false
+  },
+  {
+   "date": "2026-12-28",
+   "up": 1932,
+   "down": 3272,
+   "flat": 180,
    "total": 5384,
-   "up_pct": 57,
-   "limit_up": 56,
-   "limit_down": 17,
+   "up_pct": 35.9,
+   "limit_up": 44,
+   "limit_down": 46,
+   "max_streak": 3,
+   "is_today": false
+  },
+  {
+   "date": "2026-12-29",
+   "up": 3364,
+   "down": 1876,
+   "flat": 144,
+   "total": 5384,
+   "up_pct": 62.5,
+   "limit_up": 60,
+   "limit_down": 15,
    "max_streak": 4,
    "is_today": true
   }

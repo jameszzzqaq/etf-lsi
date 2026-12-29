@@ -140,7 +140,29 @@ def get_premium(out):
 
 
 # ── 4. 市场宽度（当日快照 + 本地自建历史） ─────────────────────
-def get_breadth(out):
+def get_breadth(out, *, now=None, history_path=BREADTH_HIST):
+    now = datetime.now(BJT) if now is None else now.astimezone(BJT)
+    try:
+        with open(history_path, encoding='utf-8') as f:
+            hist = json.load(f)
+    except FileNotFoundError:
+        hist = {}
+    rows = [r for r in (hist.get('rows') or []) if r.get('date')]
+    if now.weekday() < 5 and (9, 30) <= (now.hour, now.minute) <= C.A_SHARE_CUTOFF:
+        today = now.date().isoformat()
+        rows = sorted((r for r in rows if r['date'] < today), key=lambda r: r['date'])
+        if not rows:
+            warn('盘中跳过宽度抓取，暂无已收盘的历史记录')
+            return
+        out['breadth'] = {
+            'unit': 'counts',
+            'note': '盘中跳过抓取，显示最近收盘数据（%s）' % rows[-1]['date'],
+            'today': {**rows[-1], 'is_today': False},
+            'history': rows,
+        }
+        warn(out['breadth']['note'])
+        return
+
     j = _get('/api/market-breadth')
     if not j.get('total'):
         raise RuntimeError('宽度返回空分布')
@@ -158,21 +180,13 @@ def get_breadth(out):
 
     # 上游不支持按日期查询，只能每天抓一次当日快照、在本仓库累积成序列。
     # 同一交易日重复运行会覆盖而不是追加（避免一天多个点）。
-    hist = {'rows': []}
-    if os.path.exists(BREADTH_HIST):
-        try:
-            with open(BREADTH_HIST, encoding='utf-8') as f:
-                hist = json.load(f)
-        except Exception:
-            hist = {'rows': []}
-    rows = [r for r in (hist.get('rows') or []) if r.get('date')]
     if row.get('date'):
         rows = [r for r in rows if r.get('date') != row['date']]
         rows.append({k: row.get(k) for k in keep if k != 'streak_dist'})
     rows.sort(key=lambda r: r['date'])
     rows = rows[-250:]          # 一年足够，别让文件越长越胖
     hist = {'updated': now_bj(), 'rows': rows}
-    with open(BREADTH_HIST, 'w', encoding='utf-8') as f:
+    with open(history_path, 'w', encoding='utf-8') as f:
         json.dump(hist, f, ensure_ascii=False, indent=1)
     out['breadth']['history'] = rows
     print('  宽度: %s 涨%d/跌%d/平%d 涨停%s 跌停%s 最高%d连板（历史 %d 天）'
