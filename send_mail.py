@@ -12,7 +12,7 @@
             > email_config.json
 未配置则自动生成邮件正文到本地 mail_preview.html，不发送（便于本地试跑）。
 """
-import json, os, re, sys, socket, smtplib, mimetypes
+import json, os, re, sys, socket, smtplib, ssl, mimetypes
 from email.message import EmailMessage
 
 import common
@@ -595,17 +595,18 @@ def split_addrs(s):
 
 
 def smtp_send(host, port, user, pwd, msg, to_list=None):
-    """按端口自动选 SSL(465) 或 STARTTLS(587)"""
+    """465 使用隐式 TLS，其他端口必须先完成 STARTTLS 才能登录。"""
     lh = _safe_local_hostname()
+    ctx = ssl.create_default_context()
     if port == 465:
-        s = smtplib.SMTP_SSL(host, port, timeout=60, local_hostname=lh)
+        s = smtplib.SMTP_SSL(host, port, timeout=60, local_hostname=lh, context=ctx)
     else:
         s = smtplib.SMTP(host, port, timeout=60, local_hostname=lh)
-        try:
-            s.starttls()
-        except smtplib.SMTPException:
-            pass          # 少数服务器不声明 STARTTLS，忽略即可
     try:
+        if port != 465:
+            s.ehlo()
+            s.starttls(context=ctx)
+            s.ehlo()
         s.login(user, pwd)
         # 显式给出收件人列表：不依赖 smtplib 从 To 头反解析，
         # 逗号/分号混写或带中文显示名时才不会漏发
@@ -616,8 +617,8 @@ def smtp_send(host, port, user, pwd, msg, to_list=None):
     finally:
         try:
             s.quit()
-        except Exception:
-            pass
+        except OSError:
+            s.close()
 
 
 def main():
