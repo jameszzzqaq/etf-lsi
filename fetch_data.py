@@ -8,7 +8,7 @@
 数据源：westock-data (腾讯自选股) CLI；红利低波指数自由流通市值走自建 Worker
 输出：raw_data.json
 """
-import json, os, time, datetime, urllib.request, urllib.error, urllib.parse
+import json, os, time, datetime, math, urllib.request, urllib.error, urllib.parse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import common
@@ -28,7 +28,6 @@ DAYS = int(os.environ.get('ETF_DAYS', '1250'))
 CAL_DAYS = int(os.environ.get('ETF_CAL_DAYS', '2000'))      # 日历天回溯：要够 5 年，并留出长假余量
 KLINE_LIMIT = int(os.environ.get('ETF_KLINE_LIMIT', '1500'))
 
-# 自建 Worker：只给「中证官方自由流通市值」这类 westock 没有的字段兜底；密钥只从环境变量读。
 API_BASE = (os.environ.get('ETF_API_BASE') or 'https://stock-api.yygq.me').rstrip('/')
 API_TIMEOUT = float(os.environ.get('ETF_API_TIMEOUT', '30'))
 
@@ -135,17 +134,51 @@ def apply_csindex_float_mv(track, block, feature):
           % (track, n, feature.get('trade_date') or '最新', feature['float_mv'] / 1e8))
 
 
+def fetch_trade_days_api(start, end, limit):
+    key = os.environ.get('A_STOCK_API_KEY')
+    if not key:
+        raise RuntimeError('交易日历回退失败：未配置 A_STOCK_API_KEY')
+    query = urllib.parse.urlencode({'symbol': 'sh000300', 'start': start, 'end': end})
+    req = urllib.request.Request(f'{API_BASE}/api/kline?{query}', headers={
+        'X-API-Key': key, 'User-Agent': 'etf-lsi/1.0', 'Accept': 'application/json',
+    })
+    try:
+        with urllib.request.urlopen(req, timeout=API_TIMEOUT) as response:
+            payload = json.load(response)
+        if payload['symbol'] != 'sh000300' or payload['period'] != 'day':
+            raise ValueError('标的或周期不匹配')
+        closes = {}
+        for row in payload['data']:
+            date = datetime.date.fromisoformat(row['date']).isoformat()
+            # Worker 以北京时间今天为结束日，历史补跑需在本地截断。
+            if not start <= date <= end:
+                continue
+            close = float(row['close'])
+            if not math.isfinite(close) or close <= 0:
+                raise ValueError(f'{date} 收盘价无效')
+            closes[date] = close
+        if not closes:
+            raise ValueError('请求区间内没有日线')
+        return sorted(closes.items())[-limit:]
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise RuntimeError(f'交易日历回退失败：/api/kline {exc}') from exc
+
+
 def get_trade_days(end=None, days=None, limit=None):
     """A 股交易日历（三大主力赛道共用）"""
     days = CAL_DAYS if days is None else days
     limit = KLINE_LIMIT if limit is None else limit
-    end = end or datetime.date.today().isoformat()
-    start = (datetime.date.today() - datetime.timedelta(days=days)).isoformat()
+    if end is None:
+        now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8)))
+        # 盘中补跑时，腾讯日线已包含当日实时价，中证官网仅发布已收盘的日线。
+        end = (now.date() - datetime.timedelta(days=int(now.hour < 15))).isoformat()
+    start = (datetime.date.fromisoformat(end) - datetime.timedelta(days=days)).isoformat()
     out = common.run(['kline', 'sh000300', '--start', start, '--end', end, '--limit', str(limit)])
     rows = common.parse_kline(out)
-    if not rows:
-        raise RuntimeError('kline failed：取不到交易日历')
-    return rows
+    if rows:
+        return rows
+    print('::warning::westock-data 未返回有效的沪深300日线，改用 /api/kline 获取交易日历', flush=True)
+    return fetch_trade_days_api(start, end, limit)
 
 
 def fetch_one(date, track):

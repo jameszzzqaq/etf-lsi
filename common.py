@@ -54,15 +54,21 @@ def run(args, retry=3, timeout=180):
         # 导入期不抛错；真正取数时缺依赖必须显式失败，绝不静默返回空串
         # （空串会让下游 parse_kline / first_table 写出空值，违背 README 防 Bug 铁律）
         raise RuntimeError('westock-data 不可用：node 或技能目录缺失，无法取数（检查 runtime/ 与 westock-data/，或设置 NODE_BIN）')
+    failure = ''
     for i in range(retry):
         try:
             r = subprocess.run([NODE, IDX] + args, cwd=CWD, capture_output=True,
                                text=True, encoding='utf-8', errors='ignore', timeout=timeout)
             if r.stdout and r.stdout.strip():
                 return r.stdout
-        except Exception:
-            pass
-        time.sleep(1.0 * (i + 1))
+            detail = ' '.join(r.stderr.split())[:200]
+            failure = f'退出码 {r.returncode}，标准输出为空 {detail}'
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            failure = str(exc)
+        if i + 1 < retry:
+            time.sleep(1.0 * (i + 1))
+    if args and args[0] == 'kline':
+        print(f"::warning::westock-data {' '.join(args[:2])} 尝试 {retry} 次后失败：{failure}", flush=True)
     return ''
 
 
